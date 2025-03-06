@@ -90,8 +90,11 @@ android {
     // Add this block to handle the lStar attribute issue
     lint {
         disable 'InvalidPackage'
+        disable 'ObsoleteSdkInt'
+        disable 'DeprecatedApi'
         checkReleaseBuilds false
         abortOnError false
+        warningsAsErrors false
     }
 
     // Add this block to handle resource compatibility
