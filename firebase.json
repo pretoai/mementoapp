@@ -1,0 +1,28 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "mementoapp-929ca",
+          "appId": "1:2340441561:android:ce5223876ec9ef83701dc8",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "mementoapp-929ca",
+          "configurations": {
+            "android": "1:2340441561:android:ce5223876ec9ef83701dc8",
+            "ios": "1:2340441561:ios:a64d5225fea0284f701dc8",
+            "web": "1:2340441561:web:992569a86e174c73701dc8",
+            "windows": "1:2340441561:web:62b32836b2d9038b701dc8"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}
