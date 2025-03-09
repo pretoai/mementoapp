@@ -70,12 +70,10 @@ class VideoAnalyzerService {
         position: currentPosition,
       );
 
-      if (thumbnailFile != null) {
-        final targetPath = '${tempDir.path}/frame_$currentPosition.jpg';
-        await thumbnailFile.copy(targetPath);
-        frames.add(targetPath);
-        await thumbnailFile.delete(); // Clean up the original thumbnail
-      }
+      final targetPath = '${tempDir.path}/frame_$currentPosition.jpg';
+      await thumbnailFile.copy(targetPath);
+      frames.add(targetPath);
+      await thumbnailFile.delete(); // Clean up the original thumbnail
 
       currentPosition += FRAME_INTERVAL;
     }

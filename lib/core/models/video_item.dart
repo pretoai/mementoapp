@@ -88,7 +88,7 @@ class VideoItem extends MediaItem {
       path: path ?? this.path,
       timestamp: timestamp ?? this.timestamp,
       metadata: metadata ?? this.metadata,
-      analysis: mediaAnalysis ?? this.analysis,
+      analysis: mediaAnalysis ?? analysis,
       duration: duration ?? this.duration,
       frameRate: frameRate ?? this.frameRate,
       resolution: resolution ?? this.resolution,

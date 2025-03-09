@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "2340441561-new_client_id.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.memento.memento",
+            "certificate_hash": "b42ce4263c41734b56b0d297b1c5f41d3ceb1503"
+          }
+        },
+        {
           "client_id": "2340441561-sv434jdgnapc6ml6grkfisgr4bs4utt5.apps.googleusercontent.com",
           "client_type": 3
         }

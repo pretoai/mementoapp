@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:tflite_flutter/tflite_flutter.dart';
 import 'package:image/image.dart' as img;
-import '../models/photo_metadata.dart';
 
 class TFSceneAnalyzer {
   static const int inputSize = 224;
@@ -270,7 +269,7 @@ class TFSceneAnalyzer {
 
   double _getAverageIntensity(img.Image image, int x, int y) {
     var sum = 0.0;
-    final radius = 5;
+    const radius = 5;
     var count = 0;
 
     for (var dy = -radius; dy <= radius; dy++) {

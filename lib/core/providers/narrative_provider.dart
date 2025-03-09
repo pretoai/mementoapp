@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../models/media_item.dart';
 import '../models/media_timeline.dart';
@@ -49,7 +48,7 @@ class NarrativeGenerator extends _$NarrativeGenerator {
         mimeType: 'video/mp4',
         fileSize: 0,
       ),
-      analysis: MediaAnalysis(
+      analysis: const MediaAnalysis(
         objects: [],
         faces: [],
         sceneType: 'unknown',
@@ -84,7 +83,7 @@ class NarrativeGenerator extends _$NarrativeGenerator {
         mimeType: 'image/jpeg',
         fileSize: 0,
       ),
-      analysis: MediaAnalysis(
+      analysis: const MediaAnalysis(
         objects: [],
         faces: [],
         sceneType: 'unknown',

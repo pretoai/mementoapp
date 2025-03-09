@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -10,7 +11,8 @@ import '../constants/app_constants.dart';
 import '../../firebase_options.dart';
 import 'dart:io';
 
-final firebaseServiceProvider = Provider<FirebaseService>((ref) => FirebaseService());
+final firebaseServiceProvider =
+    Provider<FirebaseService>((ref) => FirebaseService());
 
 class FirebaseService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -27,7 +29,8 @@ class FirebaseService {
 
       // Enable Crashlytics in non-debug mode
       if (!kDebugMode) {
-        await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+        await FirebaseCrashlytics.instance
+            .setCrashlyticsCollectionEnabled(true);
         FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterError;
       }
     } catch (e, stack) {
@@ -38,14 +41,16 @@ class FirebaseService {
   }
 
   // Auth Methods
-  Future<UserCredential> signInWithEmailAndPassword(String email, String password) {
+  Future<UserCredential> signInWithEmailAndPassword(
+      String email, String password) {
     return _auth.signInWithEmailAndPassword(email: email, password: password);
   }
 
   Future<UserCredential> signInWithGoogle() async {
     try {
+      // Begin Google Sign In process
       final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-      
+
       if (googleUser == null) {
         throw FirebaseAuthException(
           code: 'ERROR_ABORTED_BY_USER',
@@ -53,23 +58,45 @@ class FirebaseService {
         );
       }
 
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
+      try {
+        // Obtain auth details from request
+        final GoogleSignInAuthentication googleAuth =
+            await googleUser.authentication;
 
-      return await _auth.signInWithCredential(credential);
-    } catch (e) {
-      if (kDebugMode) {
-        print('Error signing in with Google: $e');
+        // Create a new credential
+        final credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+
+        // Sign in to Firebase with the Google Auth credential
+        return await _auth.signInWithCredential(credential);
+      } catch (e) {
+        debugPrint('Error during Google authentication: $e');
+        if (e is PlatformException) {
+          throw FirebaseAuthException(
+            code: 'ERROR_GOOGLE_AUTH_FAILED',
+            message: 'Google authentication failed: ${e.message}',
+          );
+        }
+        rethrow;
       }
-      rethrow;
+    } catch (e) {
+      debugPrint('Error signing in with Google: $e');
+      if (e is FirebaseAuthException) {
+        rethrow;
+      }
+      throw FirebaseAuthException(
+        code: 'ERROR_GOOGLE_SIGN_IN',
+        message: 'Google sign in failed: $e',
+      );
     }
   }
 
-  Future<UserCredential> createUserWithEmailAndPassword(String email, String password) {
-    return _auth.createUserWithEmailAndPassword(email: email, password: password);
+  Future<UserCredential> createUserWithEmailAndPassword(
+      String email, String password) {
+    return _auth.createUserWithEmailAndPassword(
+        email: email, password: password);
   }
 
   Future<void> signOut() {
@@ -89,10 +116,14 @@ class FirebaseService {
   }
 
   Future<DocumentSnapshot> getUserProfile(String userId) {
-    return _firestore.collection(AppConstants.usersCollection).doc(userId).get();
+    return _firestore
+        .collection(AppConstants.usersCollection)
+        .doc(userId)
+        .get();
   }
 
-  Future<DocumentReference> createStory(String userId, Map<String, dynamic> storyData) {
+  Future<DocumentReference> createStory(
+      String userId, Map<String, dynamic> storyData) {
     return _firestore.collection(AppConstants.storiesCollection).add({
       ...storyData,
       'userId': userId,
@@ -113,11 +144,11 @@ class FirebaseService {
         .collection(AppConstants.storiesCollection)
         .doc(storyId)
         .get();
-    
+
     if (storyDoc.exists) {
       final data = storyDoc.data() as Map<String, dynamic>;
       final photoUrls = List<String>.from(data['photoUrls'] ?? []);
-      
+
       // Delete all photos from storage
       for (final url in photoUrls) {
         try {
@@ -129,7 +160,7 @@ class FirebaseService {
           }
         }
       }
-      
+
       // Delete the story document
       await storyDoc.reference.delete();
     }
@@ -145,18 +176,19 @@ class FirebaseService {
   }
 
   Future<void> toggleStoryLike(String storyId, String userId) async {
-    final storyRef = _firestore.collection(AppConstants.storiesCollection).doc(storyId);
+    final storyRef =
+        _firestore.collection(AppConstants.storiesCollection).doc(storyId);
     final storyDoc = await storyRef.get();
-    
+
     if (storyDoc.exists) {
       final likes = List<String>.from(storyDoc.data()?['likes'] ?? []);
-      
+
       if (likes.contains(userId)) {
         likes.remove(userId);
       } else {
         likes.add(userId);
       }
-      
+
       await storyRef.update({'likes': likes});
     }
   }
@@ -177,7 +209,8 @@ class FirebaseService {
   }
 
   // Storage Methods
-  Future<String> uploadStoryPhoto(String userId, String filePath, String path) async {
+  Future<String> uploadStoryPhoto(
+      String userId, String filePath, String path) async {
     try {
       final file = File(filePath);
       if (!await file.exists()) {
@@ -256,4 +289,4 @@ class FirebaseService {
         .doc(userId)
         .update(data);
   }
-} 
+}

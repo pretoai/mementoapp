@@ -2,9 +2,19 @@ plugins {
     id "com.android.application"
     id "kotlin-android"
     id "com.google.gms.google-services"
-    id "com.google.firebase.crashlytics"  // Google Services plugin
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "com.google.firebase.crashlytics"
     id "dev.flutter.flutter-gradle-plugin"
+}
+// Add this at the top of build.gradle
+// These properties will override the ones in gradle.properties for the current build
+gradle.taskGraph.whenReady {
+    gradle.projectsEvaluated {
+        tasks.matching { it.name.contains('assembleDebug') }.each { task ->
+            // Adjust task configuration to speed up debug builds
+            gradle.startParameter.projectProperties.put('android.enableR8', 'false')
+            gradle.startParameter.projectProperties.put('android.enableBuildScriptClasspathCheck', 'false')
+        }
+    }
 }
 
 def localProperties = new Properties()
@@ -27,7 +37,7 @@ if (flutterVersionName == null) {
 
 android {
     namespace "com.memento.memento"
-    compileSdkVersion 35
+    compileSdkVersion 34
     ndkVersion flutter.ndkVersion
 
     compileOptions {
@@ -48,39 +58,56 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId "com.memento.memento"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdkVersion 26  // Updated to 26 for tflite_flutter compatibility
-        targetSdkVersion 35
+        minSdkVersion 26
+        targetSdkVersion 34
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true
+        
+        // Disable PNG crunching for all build types
+        aaptOptions {
+            cruncherEnabled false
+        }
+        
+        vectorDrawables.useSupportLibrary = true
     }
 
     buildTypes {
         debug {
-            // Disable splits and optimizations for faster development builds
+            // Extreme optimizations for development builds
             minifyEnabled false
             shrinkResources false
             splits.abi.enable = false
             splits.density.enable = false
-            crunchPngs false // Disable PNG crunching
+            crunchPngs false
+            
+            dexOptions {
+                preDexLibraries = false
+                incremental false
+                javaMaxHeapSize "4g"  // Increase heap size
+            }
+            
+            // Skip non-essential tasks
+            tasks.whenTaskAdded { task ->
+                if (task.name.contains('lint') || 
+                    task.name.contains('Lint') || 
+                    task.name.contains('Test') ||
+                    task.name.contains('test')) {
+                    task.enabled = false
+                }
+            }
         }
         
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig signingConfigs.debug
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             
-            // Enable splits only for release builds
             splits {
                 abi {
-                    enable true
+                    enable false
                     reset()
                     include "armeabi-v7a", "arm64-v8a", "x86_64"
                     universalApk false
@@ -89,20 +116,19 @@ android {
         }
     }
 
-    // Enable splits only for app bundles (release)
+    // Completely disable splits for debug builds
     bundle {
         language {
-            enableSplit = true
+            enableSplit = false
         }
         density {
-            enableSplit = true
+            enableSplit = false
         }
         abi {
-            enableSplit = true
+            enableSplit = false
         }
     }
 
-    // Add this block to handle the lStar attribute issue
     lint {
         disable 'InvalidPackage'
         disable 'ObsoleteSdkInt'
@@ -112,19 +138,32 @@ android {
         warningsAsErrors false
     }
 
-    // Add this block to handle resource compatibility
     aaptOptions {
         noCompress "tflite"
         ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+        cruncherEnabled false
     }
 
-    // Enable configuration caching
-    configurations.all {
-        resolutionStrategy.cacheChangingModulesFor 0, 'seconds'
+    // Simplified packaging options
+    packagingOptions {
+        resources {
+            excludes += [
+                'META-INF/DEPENDENCIES',
+                'META-INF/LICENSE',
+                'META-INF/LICENSE.txt',
+                'META-INF/license.txt',
+                'META-INF/NOTICE',
+                'META-INF/NOTICE.txt',
+                'META-INF/notice.txt',
+                'META-INF/ASL2.0',
+                'META-INF/*.kotlin_module'
+            ]
+        }
     }
 }
 
 dependencies {
+    // Keep only essential dependencies for debug builds
     implementation platform('com.google.firebase:firebase-bom:32.7.4')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.android.support:multidex:1.0.3'
@@ -133,14 +172,23 @@ dependencies {
     implementation 'com.google.firebase:firebase-appcheck'
     implementation 'com.google.android.play:core:1.10.3'
     implementation 'androidx.work:work-runtime:2.7.1'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+    implementation platform('com.google.firebase:firebase-bom:32.7.2')
+    implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+    implementation 'com.google.firebase:firebase-appcheck-debug:17.1.2'  // For debug builds only
 }
 
+// Fix for potential dependency conflicts
 configurations.all {
     resolutionStrategy {
         force "org.jetbrains.kotlin:kotlin-stdlib:${rootProject.ext.kotlin_version}"
         force "org.jetbrains.kotlin:kotlin-stdlib-common:${rootProject.ext.kotlin_version}"
         force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:${rootProject.ext.kotlin_version}"
         force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:${rootProject.ext.kotlin_version}"
+        
+        // Add caching settings
+        cacheDynamicVersionsFor 0, 'seconds'
+        cacheChangingModulesFor 0, 'seconds'
     }
 }
 

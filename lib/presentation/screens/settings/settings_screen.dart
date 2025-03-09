@@ -49,6 +49,12 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           ListTile(
+            leading: const Icon(Icons.science_outlined),
+            title: const Text('AI Test Screen'),
+            subtitle: const Text('Debug and test AI features'),
+            onTap: () => context.push('/debug/ai-test'),
+          ),
+          ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
             title: const Text('Sign Out'),
             onTap: () async {
@@ -83,4 +89,4 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
-} 
+}

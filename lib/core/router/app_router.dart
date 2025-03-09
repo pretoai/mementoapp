@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
+import '../../data/models/story_model.dart';
 import '../../presentation/screens/splash/splash_screen.dart';
 import '../../presentation/screens/onboarding/onboarding_screen.dart';
 import '../../presentation/screens/auth/sign_in_screen.dart';
@@ -94,7 +95,8 @@ class AppRouter {
           builder: (context, state) => const ForgotPasswordScreen(),
         ),
         ShellRoute(
-          builder: (context, state, child) => ScaffoldWithBottomNav(child: child),
+          builder: (context, state, child) =>
+              ScaffoldWithBottomNav(child: child),
           routes: [
             GoRoute(
               path: '/home',
@@ -115,6 +117,7 @@ class AppRouter {
           path: '/story/:id',
           builder: (context, state) => StoryViewScreen(
             storyId: state.pathParameters['id']!,
+            localStory: state.extra as Story?,
           ),
         ),
         GoRoute(
@@ -146,7 +149,8 @@ class AppRouter {
         GoRoute(
           path: '/webview',
           builder: (context, state) {
-            final Map<String, String> params = state.extra as Map<String, String>;
+            final Map<String, String> params =
+                state.extra as Map<String, String>;
             return WebViewScreen(
               title: params['title']!,
               url: params['url']!,
@@ -220,4 +224,4 @@ class ScaffoldWithBottomNav extends StatelessWidget {
     }
     return 0;
   }
-} 
+}

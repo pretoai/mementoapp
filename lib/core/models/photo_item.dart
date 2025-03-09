@@ -99,7 +99,7 @@ class PhotoItem extends MediaItem {
       path: path ?? this.path,
       timestamp: timestamp ?? this.timestamp,
       metadata: metadata ?? this.metadata,
-      analysis: mediaAnalysis ?? this.analysis,
+      analysis: mediaAnalysis ?? analysis,
       aperture: aperture ?? this.aperture,
       shutterSpeed: shutterSpeed ?? this.shutterSpeed,
       iso: iso ?? this.iso,

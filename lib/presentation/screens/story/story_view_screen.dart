@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,10 +8,12 @@ import '../../../data/repositories/user_repository.dart';
 
 class StoryViewScreen extends ConsumerStatefulWidget {
   final String storyId;
+  final Story? localStory;
 
   const StoryViewScreen({
     super.key,
     required this.storyId,
+    this.localStory,
   });
 
   @override
@@ -23,7 +26,9 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
   @override
   void initState() {
     super.initState();
-    _incrementViewCount();
+    if (widget.localStory == null) {
+      _incrementViewCount();
+    }
   }
 
   Future<void> _incrementViewCount() async {
@@ -31,6 +36,8 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
   }
 
   Future<void> _toggleLike(Story story) async {
+    if (widget.localStory != null) return;
+
     final userId = ref.read(userRepositoryProvider).currentUser?.uid;
     if (userId == null) return;
 
@@ -53,6 +60,7 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
   }
 
   void _editStory(Story story) {
+    if (widget.localStory != null) return;
     context.push('/story/${story.id}/edit');
   }
 
@@ -62,102 +70,153 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      body: StreamBuilder<Story>(
-        stream: ref.watch(storyRepositoryProvider).getStoryById(widget.storyId),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Text('Error: ${snapshot.error}'),
-            );
-          }
+      body: widget.localStory != null
+          ? _buildStoryView(widget.localStory!, userId)
+          : StreamBuilder<Story>(
+              stream: ref
+                  .watch(storyRepositoryProvider)
+                  .getStoryById(widget.storyId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text('Error: ${snapshot.error}'),
+                  );
+                }
 
-          if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
+                if (!snapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
 
-          final story = snapshot.data!;
-          _isLiked = userId != null && story.likes.contains(userId);
+                return _buildStoryView(snapshot.data!, userId);
+              },
+            ),
+    );
+  }
 
-          return CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                expandedHeight: 300,
-                pinned: true,
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Image.network(
+  Widget _buildStoryView(Story story, String? userId) {
+    _isLiked = userId != null && story.likes.contains(userId);
+
+    return CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          expandedHeight: 300,
+          pinned: true,
+          flexibleSpace: FlexibleSpaceBar(
+            background: widget.localStory != null
+                ? Image.file(
+                    File(story.photoUrls.first),
+                    fit: BoxFit.cover,
+                  )
+                : Image.network(
                     story.photoUrls.first,
                     fit: BoxFit.cover,
                   ),
-                ),
-                actions: [
-                  if (story.userId == userId)
-                    IconButton(
-                      icon: const Icon(Icons.edit),
-                      onPressed: () => _editStory(story),
-                    ),
-                ],
+          ),
+          actions: [
+            if (story.userId == userId && widget.localStory == null)
+              IconButton(
+                icon: const Icon(Icons.edit),
+                onPressed: () => _editStory(story),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  story.title,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.location_on, size: 16),
+                    const SizedBox(width: 4),
+                    Text(story.location),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  story.narrative,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 16),
+                if (widget.localStory == null)
+                  Row(
                     children: [
-                      Text(
-                        story.title,
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on, size: 16),
-                          const SizedBox(width: 4),
-                          Text(story.location),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        story.narrative,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              _isLiked ? Icons.favorite : Icons.favorite_border,
-                              color: _isLiked ? Colors.red : null,
-                            ),
-                            onPressed: () => _toggleLike(story),
-                          ),
-                          Text('${story.likes.length}'),
-                          const SizedBox(width: 16),
-                          const Icon(Icons.remove_red_eye),
-                          const SizedBox(width: 4),
-                          Text('${story.viewCount}'),
-                        ],
-                      ),
-                      if (story.tags.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 8,
-                          children: story.tags.map((tag) {
-                            return Chip(
-                              label: Text(tag),
-                            );
-                          }).toList(),
+                      IconButton(
+                        icon: Icon(
+                          _isLiked ? Icons.favorite : Icons.favorite_border,
+                          color: _isLiked ? Colors.red : null,
                         ),
-                      ],
+                        onPressed: () => _toggleLike(story),
+                      ),
+                      Text('${story.likes.length}'),
+                      const SizedBox(width: 16),
+                      const Icon(Icons.remove_red_eye),
+                      const SizedBox(width: 4),
+                      Text('${story.viewCount}'),
                     ],
                   ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+                const SizedBox(height: 16),
+                if (story.tags.isNotEmpty) ...[
+                  const Text('Tags:'),
+                  Wrap(
+                    spacing: 8,
+                    children: story.tags
+                        .map((tag) => Chip(
+                              label: Text(tag),
+                            ))
+                        .toList(),
+                  ),
+                ],
+                if (story.people.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('People:'),
+                  Wrap(
+                    spacing: 8,
+                    children: story.people
+                        .map((person) => Chip(
+                              label: Text(person),
+                            ))
+                        .toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.all(16),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                if (index >= story.photoUrls.length) return null;
+                return widget.localStory != null
+                    ? Image.file(
+                        File(story.photoUrls[index]),
+                        fit: BoxFit.cover,
+                      )
+                    : Image.network(
+                        story.photoUrls[index],
+                        fit: BoxFit.cover,
+                      );
+              },
+              childCount: story.photoUrls.length,
+            ),
+          ),
+        ),
+      ],
     );
   }
-} 
+}

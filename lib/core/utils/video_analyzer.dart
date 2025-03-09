@@ -48,12 +48,6 @@ class VideoAnalyzer {
           continue;
         }
 
-        if (thumbnailFile == null) {
-          print(
-              'Failed to generate thumbnail at ${currentPosition.inMilliseconds}ms');
-          continue;
-        }
-
         try {
           final frameBytes = await thumbnailFile.readAsBytes();
           final frame = img.decodeImage(frameBytes);

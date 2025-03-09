@@ -129,7 +129,8 @@ class NarrativeGeneratorService {
     final firstChapter = timeline.chapters.first;
     final location = firstChapter.location;
     final date = _formatDate(firstChapter.startDate);
-    final weather = firstChapter.segments.first.items.first.metadata.weatherCondition;
+    final weather =
+        firstChapter.segments.first.items.first.metadata.weatherCondition;
 
     var description = 'The journey begins ';
     if (location != null) {
@@ -213,7 +214,7 @@ class NarrativeGeneratorService {
     final location = chapter.location;
     final date = _formatDate(chapter.startDate);
     final timeOfDay = _getTimeOfDay(chapter.startDate);
-    
+
     var content = 'Our journey continues on a $timeOfDay in $date';
     if (location != null) {
       content += ' as we explore $location';
@@ -229,9 +230,8 @@ class NarrativeGeneratorService {
   Future<String> _generateChapterSummary(TimelineChapter chapter) async {
     final items = chapter.segments.expand((s) => s.items).toList();
     final location = chapter.location;
-    final activities = items
-        .expand((i) => i.analysis.detectedActions ?? [])
-        .toSet();
+    final activities =
+        items.expand((i) => i.analysis.detectedActions ?? []).toSet();
     final mood = items
         .map((i) => i.analysis.dominantMood)
         .fold<String>('neutral', (a, b) => b);
@@ -255,21 +255,20 @@ class NarrativeGeneratorService {
     final items = chapter.segments.expand((s) => s.items).toList();
 
     // Add photo highlight
-    final photoCount = items.where((i) => i is PhotoItem).length;
+    final photoCount = items.whereType<PhotoItem>().length;
     if (photoCount > 0) {
       highlights.add('$photoCount photos captured');
     }
 
     // Add video highlight
-    final videoCount = items.where((i) => i is VideoItem).length;
+    final videoCount = items.whereType<VideoItem>().length;
     if (videoCount > 0) {
       highlights.add('$videoCount videos recorded');
     }
 
     // Add significant moments
-    final significantCount = items
-        .where((i) => i.analysis.isSignificantMoment)
-        .length;
+    final significantCount =
+        items.where((i) => i.analysis.isSignificantMoment).length;
     if (significantCount > 0) {
       highlights.add('$significantCount significant moments');
     }
@@ -281,7 +280,7 @@ class NarrativeGeneratorService {
     final items = segment.items;
     final hasMany = items.any((item) =>
         item.analysis.objects.where((obj) => obj.label == 'person').length > 2);
-    
+
     if (hasMany) {
       return SegmentFocus.people;
     }
@@ -289,21 +288,20 @@ class NarrativeGeneratorService {
     final hasAction = items.any((item) =>
         (item.analysis.detectedActions?.isNotEmpty ?? false) ||
         item.analysis.actionLevel > 0.7);
-    
+
     if (hasAction) {
       return SegmentFocus.action;
     }
 
-    final hasDetails = items.any((item) =>
-        item.analysis.objects.length > 3);
-    
+    final hasDetails = items.any((item) => item.analysis.objects.length > 3);
+
     if (hasDetails) {
       return SegmentFocus.detail;
     }
 
-    final hasEmotion = items.any((item) =>
-        item.analysis.dominantMood != 'neutral');
-    
+    final hasEmotion =
+        items.any((item) => item.analysis.dominantMood != 'neutral');
+
     if (hasEmotion) {
       return SegmentFocus.emotion;
     }
@@ -332,9 +330,7 @@ class NarrativeGeneratorService {
   String _generateSceneDescription(TimelineSegment segment) {
     final items = segment.items;
     final location = segment.location;
-    final sceneTypes = items
-        .map((i) => i.analysis.sceneType)
-        .toSet();
+    final sceneTypes = items.map((i) => i.analysis.sceneType).toSet();
     final commonObjects = items
         .expand((i) => i.analysis.objects)
         .map((obj) => obj.label)
@@ -346,7 +342,8 @@ class NarrativeGeneratorService {
     if (location != null) {
       description += 'in $location, ';
     }
-    description += 'where we find ourselves in a ${sceneTypes.join('/')} setting ';
+    description +=
+        'where we find ourselves in a ${sceneTypes.join('/')} setting ';
     if (commonObjects.isNotEmpty) {
       description += 'surrounded by ${commonObjects.join(', ')}';
     }
@@ -357,12 +354,11 @@ class NarrativeGeneratorService {
 
   String _generateActionDescription(TimelineSegment segment) {
     final items = segment.items;
-    final actions = items
-        .expand((i) => i.analysis.detectedActions ?? [])
-        .toSet();
-    final avgActionLevel = items
-        .map((i) => i.analysis.actionLevel)
-        .fold(0.0, (a, b) => a + b) / items.length;
+    final actions =
+        items.expand((i) => i.analysis.detectedActions ?? []).toSet();
+    final avgActionLevel =
+        items.map((i) => i.analysis.actionLevel).fold(0.0, (a, b) => a + b) /
+            items.length;
 
     var description = '';
     if (actions.isNotEmpty) {
@@ -381,12 +377,9 @@ class NarrativeGeneratorService {
 
   String _generatePeopleDescription(TimelineSegment segment) {
     final items = segment.items;
-    final totalFaces = items
-        .expand((i) => i.analysis.faces)
-        .length;
-    final hasSmiles = items
-        .expand((i) => i.analysis.faces)
-        .any((f) => f.isSmiling ?? false);
+    final totalFaces = items.expand((i) => i.analysis.faces).length;
+    final hasSmiles =
+        items.expand((i) => i.analysis.faces).any((f) => f.isSmiling ?? false);
     final emotions = items
         .expand((i) => i.analysis.faces)
         .map((f) => f.emotion)
@@ -465,7 +458,7 @@ class NarrativeGeneratorService {
     if (item is PhotoItem) {
       return _generatePhotoDescription(item);
     } else if (item is VideoItem) {
-      return _generateVideoDescription(item as VideoItem);
+      return _generateVideoDescription(item);
     }
     return '';
   }
@@ -480,7 +473,8 @@ class NarrativeGeneratorService {
 
     var description = '';
     if (faces > 0) {
-      description += 'A photo capturing $faces ${faces == 1 ? 'person' : 'people'}';
+      description +=
+          'A photo capturing $faces ${faces == 1 ? 'person' : 'people'}';
       if (objects.isNotEmpty) {
         description += ' with ${objects.join(', ')}';
       }
@@ -517,16 +511,16 @@ class NarrativeGeneratorService {
     }
 
     final hasHighQuality = item.analysis.compositionScore > 0.8 &&
-                          item.analysis.exposureScore > 0.8 &&
-                          item.analysis.sharpnessScore > 0.8;
+        item.analysis.exposureScore > 0.8 &&
+        item.analysis.sharpnessScore > 0.8;
     if (hasHighQuality) {
       return ReferenceType.supporting;
     }
 
     final hasTechnicalInterest = item is PhotoItem &&
-                                item.aperture != null &&
-                                item.shutterSpeed != null &&
-                                item.iso != null;
+        item.aperture != null &&
+        item.shutterSpeed != null &&
+        item.iso != null;
     if (hasTechnicalInterest) {
       return ReferenceType.technical;
     }
@@ -550,7 +544,7 @@ class NarrativeGeneratorService {
       description += ' f/$aperture';
     }
     if (shutterSpeed != null) {
-      description += ' 1/${(1/shutterSpeed).round()}s';
+      description += ' 1/${(1 / shutterSpeed).round()}s';
     }
     if (iso != null) {
       description += ' ISO$iso';
@@ -572,10 +566,8 @@ class NarrativeGeneratorService {
       impact += ' with calm serenity';
     }
     if (faces.isNotEmpty) {
-      final emotions = faces
-          .map((f) => f.emotion)
-          .where((e) => e != null)
-          .toSet();
+      final emotions =
+          faces.map((f) => f.emotion).where((e) => e != null).toSet();
       if (emotions.isNotEmpty) {
         impact += ', reflecting ${emotions.join(' and ')}';
       }
@@ -587,15 +579,16 @@ class NarrativeGeneratorService {
 
   String _generateTechnicalDetails(TimelineSegment segment) {
     final items = segment.items;
-    final photoCount = items.where((i) => i is PhotoItem).length;
-    final videoCount = items.where((i) => i is VideoItem).length;
+    final photoCount = items.whereType<PhotoItem>().length;
+    final videoCount = items.whereType<VideoItem>().length;
     final totalDuration = items
         .whereType<VideoItem>()
         .fold(Duration.zero, (sum, item) => sum + item.duration);
 
     var details = '$photoCount photos';
     if (videoCount > 0) {
-      details += ' and $videoCount videos spanning ${totalDuration.inSeconds} seconds';
+      details +=
+          ' and $videoCount videos spanning ${totalDuration.inSeconds} seconds';
     }
     details += ' capture this moment.';
 
@@ -605,9 +598,9 @@ class NarrativeGeneratorService {
   String _inferEmotionalTone(TimelineSegment segment) {
     final items = segment.items;
     final moods = items.map((i) => i.analysis.dominantMood).toSet();
-    final avgActionLevel = items
-        .map((i) => i.analysis.actionLevel)
-        .fold(0.0, (a, b) => a + b) / items.length;
+    final avgActionLevel =
+        items.map((i) => i.analysis.actionLevel).fold(0.0, (a, b) => a + b) /
+            items.length;
 
     if (avgActionLevel > 0.7) {
       return 'high-energy and dynamic';
@@ -640,8 +633,18 @@ class NarrativeGeneratorService {
 
   String _formatDate(DateTime date) {
     final months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December'
     ];
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
@@ -653,4 +656,4 @@ class NarrativeGeneratorService {
     if (hour >= 17 && hour < 20) return 'evening';
     return 'night';
   }
-} 
+}

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dart_openai/dart_openai.dart';
+import 'package:http/http.dart' as http;
 import '../config/env.dart';
 
 final aiServiceProvider = Provider<AIService>((ref) => AIService());
@@ -38,57 +38,68 @@ class StoryElements {
 }
 
 class AIService {
-  AIService() {
-    OpenAI.apiKey = Env.deepseekApiKey;
-    OpenAI.baseUrl = 'https://integrate.api.nvidia.com/v1';
-  }
+  final String _baseUrl = 'https://integrate.api.nvidia.com';
+  final String _apiKey = Env.deepseekApiKey;
 
   Future<StoryElements> generateStoryElements(
       List<Map<String, dynamic>> imageAnalyses) async {
+    print('Generating story elements with API key: $_apiKey');
     if (!Env.hasDeepseekApiKey) {
       throw Exception('DeepSeek API key not configured');
     }
 
     try {
-      final completion = await OpenAI.instance.chat.create(
-        model: 'deepseek-ai/deepseek-r1',
-        messages: [
-          OpenAIChatCompletionChoiceMessageModel(
-              role: OpenAIChatMessageRole.system,
-              content: [
-                OpenAIChatCompletionChoiceMessageContentItemModel.text(
-                    '''You are an AI assistant that creates compelling stories from image analysis data. 
-                Given a list of image analyses (containing detected objects, people, moods, and scene attributes), 
-                create a cohesive story that connects all the elements.
-                
-                Return a JSON object with:
-                - title: A catchy title for the story
-                - location: The most likely location based on scene attributes and objects
-                - date: The estimated date (YYYY-MM-DD format) based on context
-                - people: Array of unique people identified
-                - narrative: A compelling story connecting all elements
-                - tags: Array of relevant tags/keywords
-                - mood: The overall mood/emotion of the story
+      final response = await http.post(
+        Uri.parse('$_baseUrl/chat/completions'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_apiKey',
+        },
+        body: jsonEncode({
+          'model': 'deepseek-chat',
+          'messages': [
+            {
+              'role': 'system',
+              'content':
+                  '''You are an AI assistant that creates compelling stories from image analysis data. 
+              Given a list of image analyses (containing detected objects, people, moods, and scene attributes), 
+              create a cohesive story that connects all the elements.
+              
+              Return a JSON object with:
+              - title: A catchy title for the story
+              - location: The most likely location based on scene attributes and objects
+              - date: The estimated date (YYYY-MM-DD format) based on context
+              - people: Array of unique people identified
+              - narrative: A compelling story connecting all elements
+              - tags: Array of relevant tags/keywords
+              - mood: The overall mood/emotion of the story
 
-                Return ONLY the JSON object, no additional text.''')
-              ]),
-          OpenAIChatCompletionChoiceMessageModel(
-              role: OpenAIChatMessageRole.user,
-              content: [
-                OpenAIChatCompletionChoiceMessageContentItemModel.text(
-                    jsonEncode(imageAnalyses)),
-              ]),
-        ],
-        temperature: 0.6,
-        maxTokens: 1000,
-        topP: 0.7,
+              Return ONLY the JSON object, no additional text.'''
+            },
+            {
+              'role': 'user',
+              'content': jsonEncode(imageAnalyses),
+            }
+          ],
+          'temperature': 0.6,
+          'max_tokens': 1000,
+          'top_p': 0.7,
+        }),
       );
 
-      final content = completion.choices.first.message.content;
-      final Map<String, dynamic> storyElements = jsonDecode(content as String);
+      if (response.statusCode != 200) {
+        print('API Error: ${response.statusCode} - ${response.body}');
+        throw Exception(
+            'Failed to generate story elements: ${response.statusCode}');
+      }
+
+      final Map<String, dynamic> jsonResponse = jsonDecode(response.body);
+      final content = jsonResponse['choices'][0]['message']['content'];
+      final Map<String, dynamic> storyElements = jsonDecode(content);
 
       return StoryElements.fromJson(storyElements);
     } catch (e) {
+      print('Error generating story elements: $e');
       return StoryElements(
         title: 'My Story',
         location: 'Unknown Location',

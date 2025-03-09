@@ -1,5 +1,6 @@
 import 'package:workmanager/workmanager.dart' as workmanager;
-import 'package:background_fetch/background_fetch.dart';
+// Temporarily commented out due to dependency issues
+// import 'package:background_fetch/background_fetch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/story_repository.dart';
 import 'story_generation_service.dart';
@@ -10,26 +11,26 @@ const storySyncTask = 'com.memento.story.sync';
 
 class BackgroundService {
   static Future<void> initialize() async {
-    // Initialize WorkManager for Android
+    // Initialize WorkManager for both platforms
     await workmanager.Workmanager().initialize(
       callbackDispatcher,
       isInDebugMode: false,
     );
 
-    // Initialize BackgroundFetch for iOS
-    await BackgroundFetch.configure(
-      BackgroundFetchConfig(
-        minimumFetchInterval: 15, // Minutes
-        stopOnTerminate: false,
-        enableHeadless: true,
-        requiresBatteryNotLow: false,
-        requiresCharging: false,
-        requiresStorageNotLow: false,
-        requiresDeviceIdle: false,
-        requiredNetworkType: NetworkType.ANY,
-      ),
-      _onBackgroundFetch,
-    );
+    // Initialize BackgroundFetch for iOS - temporarily disabled
+    // await BackgroundFetch.configure(
+    //   BackgroundFetchConfig(
+    //     minimumFetchInterval: 15, // Minutes
+    //     stopOnTerminate: false,
+    //     enableHeadless: true,
+    //     requiresBatteryNotLow: false,
+    //     requiresCharging: false,
+    //     requiresStorageNotLow: false,
+    //     requiresDeviceIdle: false,
+    //     requiredNetworkType: NetworkType.ANY,
+    //   ),
+    //   _onBackgroundFetch,
+    // );
 
     // Register tasks
     await _registerTasks();
@@ -59,29 +60,30 @@ class BackgroundService {
     );
   }
 
-  static Future<void> _onBackgroundFetch(String taskId) async {
-    print('Background fetch task: $taskId');
-
-    final container = ProviderContainer();
-
-    try {
-      switch (taskId) {
-        case storyGenerationTask:
-          await _processStoryGeneration(container);
-          break;
-        case storySyncTask:
-          await _syncStories(container);
-          break;
-      }
-
-      // Signal completion of the task
-      BackgroundFetch.finish(taskId);
-    } catch (e) {
-      // Signal failure of the task
-      BackgroundFetch.finish(taskId);
-      print('Background task failed: $e');
-    }
-  }
+  // Temporarily commented out due to dependency issues
+  // static Future<void> _onBackgroundFetch(String taskId) async {
+  //   print('Background fetch task: $taskId');
+  //
+  //   final container = ProviderContainer();
+  //
+  //   try {
+  //     switch (taskId) {
+  //       case storyGenerationTask:
+  //         await _processStoryGeneration(container);
+  //         break;
+  //       case storySyncTask:
+  //         await _syncStories(container);
+  //         break;
+  //     }
+  //
+  //     // Signal completion of the task
+  //     BackgroundFetch.finish(taskId);
+  //   } catch (e) {
+  //     // Signal failure of the task
+  //     BackgroundFetch.finish(taskId);
+  //     print('Background task failed: $e');
+  //   }
+  // }
 
   static Future<void> _processStoryGeneration(
       ProviderContainer container) async {

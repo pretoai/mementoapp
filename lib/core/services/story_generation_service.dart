@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:dart_openai/dart_openai.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/env.dart';
 import '../../data/models/photo_metadata.dart';
@@ -41,10 +41,10 @@ class StoryGenerationService {
   final Queue<StoryBatch> _pendingBatches = Queue<StoryBatch>();
   Timer? _processingTimer;
   bool _isProcessing = false;
+  final String _baseUrl = 'https://integrate.api.nvidia.com';
+  final String _apiKey = Env.deepseekApiKey;
 
   StoryGenerationService() {
-    OpenAI.apiKey = Env.deepseekApiKey;
-    OpenAI.baseUrl = 'https://integrate.api.nvidia.com/v1';
     _startProcessingQueue();
   }
 
@@ -91,41 +91,51 @@ class StoryGenerationService {
 
     for (var i = 0; i < _retryDelays.length; i++) {
       try {
-        final completion = await OpenAI.instance.chat.create(
-          model: 'deepseek-ai/deepseek-r1',
-          messages: [
-            OpenAIChatCompletionChoiceMessageModel(
-                role: OpenAIChatMessageRole.system,
-                content: [
-                  OpenAIChatCompletionChoiceMessageContentItemModel.text(
-                      '''You are an AI assistant that creates compelling travel stories from photo metadata. 
-                  Given a batch of photo analyses, create a cohesive narrative that captures the journey.
-                  Focus on creating an engaging, personal story that connects the scenes, people, and emotions detected.
-                  Use environmental details (time, weather, location) to add atmosphere to the narrative.
-                  
-                  Return a JSON object with:
-                  {
-                    "title": "Engaging title for the story",
-                    "narrative": "The full story text",
-                    "summary": "A brief 2-3 sentence summary",
-                    "keywords": ["relevant", "keywords"],
-                    "suggestedHashtags": ["#relevant", "#hashtags"]
-                  }''')
-                ]),
-            OpenAIChatCompletionChoiceMessageModel(
-                role: OpenAIChatMessageRole.user,
-                content: [
-                  OpenAIChatCompletionChoiceMessageContentItemModel.text(prompt)
-                ]),
-          ],
-          temperature: 0.7,
-          maxTokens: 1000,
-          topP: 0.8,
+        final response = await http.post(
+          Uri.parse('$_baseUrl/chat/completions'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $_apiKey',
+          },
+          body: jsonEncode({
+            'model': 'deepseek-chat',
+            'messages': [
+              {
+                'role': 'system',
+                'content':
+                    '''You are an AI assistant that creates compelling travel stories from photo metadata. 
+                Given a batch of photo analyses, create a cohesive narrative that captures the journey.
+                Focus on creating an engaging, personal story that connects the scenes, people, and emotions detected.
+                Use environmental details (time, weather, location) to add atmosphere to the narrative.
+                
+                Return a JSON object with:
+                {
+                  "title": "Engaging title for the story",
+                  "narrative": "The full story text",
+                  "summary": "A brief 2-3 sentence summary",
+                  "keywords": ["relevant", "keywords"],
+                  "suggestedHashtags": ["#relevant", "#hashtags"]
+                }'''
+              },
+              {'role': 'user', 'content': prompt}
+            ],
+            'temperature': 0.7,
+            'max_tokens': 1000,
+            'top_p': 0.8,
+          }),
         );
 
+        if (response.statusCode != 200) {
+          print('API Error: ${response.statusCode} - ${response.body}');
+          throw Exception('Failed to generate story: ${response.statusCode}');
+        }
+
+        final Map<String, dynamic> jsonResponse = jsonDecode(response.body);
+        final content = jsonResponse['choices'][0]['message']['content'];
         _rateLimiter.addRequest();
-        return completion.choices.first.message.content as String;
+        return content;
       } catch (e) {
+        print('Error generating story: $e');
         if (i == _retryDelays.length - 1) {
           return _generateFallbackStory(batch);
         }
