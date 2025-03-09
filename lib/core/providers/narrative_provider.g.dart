@@ -7,7 +7,7 @@ part of 'narrative_provider.dart';
 // **************************************************************************
 
 String _$narrativeGeneratorHash() =>
-    r'99c26f64790177c24f3a1ce4f700742853cfbcc4';
+    r'c3c95f4d82aa6aa27c915ed692267cdffc94eda5';
 
 /// See also [NarrativeGenerator].
 @ProviderFor(NarrativeGenerator)

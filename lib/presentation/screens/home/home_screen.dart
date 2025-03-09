@@ -28,7 +28,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         title: const Text('Your Stories'),
       ),
       body: StreamBuilder(
-        stream: ref.watch(storyRepositoryProvider).getUserStories(userId),
+        stream:
+            ref.watch(storyRepositoryProvider).getProcessedStoryBatches(userId),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
@@ -90,4 +91,4 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
   }
-} 
+}

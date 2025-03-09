@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/ai_service.dart';
+import '../../../core/services/local_image_processor.dart';
 import '../../../data/repositories/story_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 
@@ -25,6 +26,7 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
   List<String> _tags = [];
   String _mood = '';
   List<String> _people = [];
+  String _loadingMessage = '';
 
   @override
   void dispose() {
@@ -36,7 +38,7 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
   Future<void> _selectPhotos() async {
     final picker = ImagePicker();
     final images = await picker.pickMultiImage();
-    
+
     // ignore: unnecessary_null_comparison
     if (images != null && images.isNotEmpty) {
       setState(() {
@@ -44,7 +46,7 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
           images.map((image) => image.path).toList(),
         );
       });
-      
+
       // Extract story elements after selecting photos
       await _extractStoryElements();
     }
@@ -53,21 +55,32 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
   Future<void> _extractStoryElements() async {
     if (_selectedPhotoPaths.isEmpty) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadingMessage = 'Analyzing photos locally...';
+    });
 
     try {
       final userId = ref.read(userRepositoryProvider).currentUser?.uid;
       if (userId == null) throw Exception('User not found');
 
-      // Upload photos first to get URLs
-      final photoUrls = await ref.read(storyRepositoryProvider).uploadPhotos(
-        userId,
-        'temp_story_id',
-        _selectedPhotoPaths,
-      );
+      // Process images locally first
+      final imageProcessor = ref.read(localImageProcessorProvider);
+      final List<Map<String, dynamic>> imageAnalyses = [];
 
-      // Extract story elements using AI
-      final storyElements = await ref.read(aiServiceProvider).extractStoryElements(photoUrls);
+      for (final path in _selectedPhotoPaths) {
+        final analysis = await imageProcessor.processImage(path);
+        imageAnalyses.add(analysis.toJson());
+      }
+
+      setState(() {
+        _loadingMessage = 'Generating story...';
+      });
+
+      // Generate story elements using the local analysis data
+      final storyElements = await ref
+          .read(aiServiceProvider)
+          .generateStoryElements(imageAnalyses);
 
       setState(() {
         _titleController.text = storyElements.title;
@@ -81,7 +94,9 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error extracting story elements: ${e.toString()}')),
+          SnackBar(
+              content:
+                  Text('Error extracting story elements: ${e.toString()}')),
         );
       }
     } finally {
@@ -137,26 +152,26 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
     try {
       final userId = ref.read(userRepositoryProvider).currentUser?.uid;
       if (userId == null) throw Exception('User not found');
-      
+
       // Upload photos
       final photoUrls = await ref.read(storyRepositoryProvider).uploadPhotos(
-        userId,
-        'temp_story_id',
-        _selectedPhotoPaths,
-      );
+            userId,
+            'temp_story_id',
+            _selectedPhotoPaths,
+          );
 
       // Create the story with all extracted elements
       final story = await ref.read(storyRepositoryProvider).createStory(
-        userId: userId,
-        title: _titleController.text,
-        location: _locationController.text,
-        date: _selectedDate,
-        photoUrls: photoUrls,
-        narrative: _narrative,
-        tags: _tags,
-        mood: _mood,
-        people: _people,
-      );
+            userId: userId,
+            title: _titleController.text,
+            location: _locationController.text,
+            date: _selectedDate,
+            photoUrls: photoUrls,
+            narrative: _narrative,
+            tags: _tags,
+            mood: _mood,
+            people: _people,
+          );
 
       if (mounted) {
         context.go('/story/${story.id}');
@@ -176,9 +191,10 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canProceed = _selectedPhotoPaths.length >= AppConstants.minPhotosPerStory &&
-        _titleController.text.isNotEmpty &&
-        _locationController.text.isNotEmpty;
+    final canProceed =
+        _selectedPhotoPaths.length >= AppConstants.minPhotosPerStory &&
+            _titleController.text.isNotEmpty &&
+            _locationController.text.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -249,7 +265,8 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
-                      children: _tags.map((tag) => Chip(label: Text(tag))).toList(),
+                      children:
+                          _tags.map((tag) => Chip(label: Text(tag))).toList(),
                     ),
                   ],
                   if (_people.isNotEmpty) ...[
@@ -261,7 +278,9 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
-                      children: _people.map((person) => Chip(label: Text(person))).toList(),
+                      children: _people
+                          .map((person) => Chip(label: Text(person)))
+                          .toList(),
                     ),
                   ],
                   const SizedBox(height: 24),
@@ -294,7 +313,8 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 3,
                         crossAxisSpacing: 8,
                         mainAxisSpacing: 8,
@@ -324,7 +344,8 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
                       },
                     ),
                   const SizedBox(height: 16),
-                  if (_selectedPhotoPaths.length < AppConstants.maxPhotosPerStory)
+                  if (_selectedPhotoPaths.length <
+                      AppConstants.maxPhotosPerStory)
                     ElevatedButton.icon(
                       onPressed: _selectPhotos,
                       icon: const Icon(Icons.add_photo_alternate),
@@ -346,4 +367,4 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
       _selectedPhotoPaths.removeAt(index);
     });
   }
-} 
+}

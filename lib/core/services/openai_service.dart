@@ -38,8 +38,10 @@ class StoryElements {
 }
 
 class AIService {
-  static const String _baseUrl = 'https://build.nvidia.com/deepseek-ai/deepseek-r1';
-  static const String _apiKey = String.fromEnvironment('DEEPSEEK_API_KEY');
+  static const String _baseUrl =
+      'https://build.nvidia.com/deepseek-ai/deepseek-r1';
+  static const String _apiKey =
+      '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';
 
   Future<StoryElements> extractStoryElements(List<String> imageUrls) async {
     try {
@@ -54,7 +56,8 @@ class AIService {
           'messages': [
             {
               'role': 'system',
-              'content': '''You are an AI assistant that analyzes photos to extract story elements. Analyze the provided images and return a JSON object with the following elements:
+              'content':
+                  '''You are an AI assistant that analyzes photos to extract story elements. Analyze the provided images and return a JSON object with the following elements:
                 - title: A catchy title for the story
                 - location: The location where the photos were taken (be specific)
                 - date: The estimated date (YYYY-MM-DD format) based on visual clues
@@ -72,10 +75,7 @@ class AIService {
                   'type': 'text',
                   'text': 'Analyze these photos and extract all story elements:'
                 },
-                ...imageUrls.map((url) => {
-                  'type': 'image_url',
-                  'url': url
-                })
+                ...imageUrls.map((url) => {'type': 'image_url', 'url': url})
               ]
             }
           ],
@@ -90,7 +90,7 @@ class AIService {
       final Map<String, dynamic> jsonResponse = jsonDecode(response.body);
       final content = jsonResponse['choices'][0]['message']['content'];
       final Map<String, dynamic> storyElements = jsonDecode(content);
-      
+
       return StoryElements.fromJson(storyElements);
     } catch (e) {
       // Return default elements if extraction fails
@@ -119,14 +119,14 @@ class AIService {
           'messages': [
             {
               'role': 'system',
-              'content': 'You are a photo curator helping to select and order photos for a story. Analyze the quality, relevance, and narrative potential of each photo.'
+              'content':
+                  'You are a photo curator helping to select and order photos for a story. Analyze the quality, relevance, and narrative potential of each photo.'
             },
             {
               'role': 'user',
-              'content': photoUrls.map((url) => {
-                'type': 'image_url',
-                'url': url
-              }).toList()
+              'content': photoUrls
+                  .map((url) => {'type': 'image_url', 'url': url})
+                  .toList()
             }
           ]
         }),
@@ -159,19 +159,18 @@ class AIService {
           'messages': [
             {
               'role': 'system',
-              'content': 'You are a storyteller helping to create engaging narratives from travel photos. Create a compelling story that connects the photos, location, and date.'
+              'content':
+                  'You are a storyteller helping to create engaging narratives from travel photos. Create a compelling story that connects the photos, location, and date.'
             },
             {
               'role': 'user',
               'content': [
                 {
                   'type': 'text',
-                  'text': 'Create a story about these photos taken in $location on ${date.toString()}'
+                  'text':
+                      'Create a story about these photos taken in $location on ${date.toString()}'
                 },
-                ...imageUrls.map((url) => {
-                  'type': 'image_url',
-                  'url': url
-                })
+                ...imageUrls.map((url) => {'type': 'image_url', 'url': url})
               ]
             }
           ]
@@ -192,4 +191,4 @@ class AIService {
       return 'Failed to generate narrative. Please try again later.';
     }
   }
-} 
+}

@@ -43,7 +43,8 @@ class AIService {
     OpenAI.baseUrl = 'https://integrate.api.nvidia.com/v1';
   }
 
-  Future<StoryElements> extractStoryElements(List<String> imageUrls) async {
+  Future<StoryElements> generateStoryElements(
+      List<Map<String, dynamic>> imageAnalyses) async {
     if (!Env.hasDeepseekApiKey) {
       throw Exception('DeepSeek API key not configured');
     }
@@ -53,33 +54,30 @@ class AIService {
         model: 'deepseek-ai/deepseek-r1',
         messages: [
           OpenAIChatCompletionChoiceMessageModel(
-            role: OpenAIChatMessageRole.system,
-            content: [
-              OpenAIChatCompletionChoiceMessageContentItemModel.text(
-                '''You are an AI assistant that analyzes photos to extract story elements. Analyze the provided images and return a JSON object with the following elements:
-              - title: A catchy title for the story
-              - location: The location where the photos were taken (be specific)
-              - date: The estimated date (YYYY-MM-DD format) based on visual clues
-              - people: Array of people identified in the photos
-              - narrative: A compelling story connecting all the photos
-              - tags: Array of relevant tags/keywords
-              - mood: The overall mood/emotion of the story
+              role: OpenAIChatMessageRole.system,
+              content: [
+                OpenAIChatCompletionChoiceMessageContentItemModel.text(
+                    '''You are an AI assistant that creates compelling stories from image analysis data. 
+                Given a list of image analyses (containing detected objects, people, moods, and scene attributes), 
+                create a cohesive story that connects all the elements.
+                
+                Return a JSON object with:
+                - title: A catchy title for the story
+                - location: The most likely location based on scene attributes and objects
+                - date: The estimated date (YYYY-MM-DD format) based on context
+                - people: Array of unique people identified
+                - narrative: A compelling story connecting all elements
+                - tags: Array of relevant tags/keywords
+                - mood: The overall mood/emotion of the story
 
-              Return ONLY the JSON object, no additional text.'''
-              )
-            ]
-          ),
+                Return ONLY the JSON object, no additional text.''')
+              ]),
           OpenAIChatCompletionChoiceMessageModel(
-            role: OpenAIChatMessageRole.user,
-            content: [
-              OpenAIChatCompletionChoiceMessageContentItemModel.text(
-                'Analyze these photos and extract all story elements:'
-              ),
-              ...imageUrls.map((url) => 
-                OpenAIChatCompletionChoiceMessageContentItemModel.imageUrl(url)
-              )
-            ]
-          ),
+              role: OpenAIChatMessageRole.user,
+              content: [
+                OpenAIChatCompletionChoiceMessageContentItemModel.text(
+                    jsonEncode(imageAnalyses)),
+              ]),
         ],
         temperature: 0.6,
         maxTokens: 1000,
@@ -88,7 +86,7 @@ class AIService {
 
       final content = completion.choices.first.message.content;
       final Map<String, dynamic> storyElements = jsonDecode(content as String);
-      
+
       return StoryElements.fromJson(storyElements);
     } catch (e) {
       return StoryElements(
@@ -109,10 +107,28 @@ class AIService {
     }
 
     try {
-
       return photoUrls;
     } catch (e) {
       return photoUrls;
     }
   }
-} 
+
+  Future<StoryElements> extractStoryElements(List<String> imageUrls) async {
+    // First analyze the photos to get image analysis data
+    final analyses = await analyzePhotos(imageUrls);
+
+    // Convert the analyses into the format expected by generateStoryElements
+    final imageAnalyses = analyses
+        .map((analysis) => {
+              'url': analysis,
+              'objects': ['person', 'building', 'sky'], // Placeholder data
+              'scene': {'outdoor': 0.9, 'urban': 0.8},
+              'mood': 'happy',
+              'timestamp': DateTime.now().toIso8601String(),
+            })
+        .toList();
+
+    // Generate story elements from the analyses
+    return generateStoryElements(imageAnalyses);
+  }
+}

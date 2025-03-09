@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.5.3
+  sdk: '>=3.1.3 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -34,27 +34,30 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_secure_storage: ^9.0.0
   webview_flutter: ^4.7.0
-  shared_preferences: ^2.2.2
+  shared_preferences: ^2.5.2
   lottie: ^3.1.0
   image: ^4.1.7
   exif: ^3.3.0
   geocoding: ^2.2.0
-  tflite_flutter: ^0.10.4
+  tflite_flutter: ^0.11.0
   video_compress: ^3.1.2
   ffmpeg_kit_flutter: ^6.0.3
-  image_picker: ^1.0.7
-  path_provider: ^2.1.2
+  image_picker: ^1.0.4
+  path_provider: ^2.1.1
   path: ^1.8.3
   collection: ^1.17.0
+  connectivity_plus: ^6.1.3
+  workmanager: ^0.5.2
+  background_fetch: ^1.3.7
 
   # State Management
-  flutter_riverpod: ^2.5.1
+  flutter_riverpod: ^2.4.9
   riverpod_annotation: ^2.3.5
 
   # Firebase
-  firebase_core: ^2.27.1
-  firebase_auth: ^4.17.9
-  cloud_firestore: ^4.15.9
+  firebase_core: ^2.24.2
+  firebase_auth: ^4.15.3
+  cloud_firestore: ^4.13.6
   google_sign_in: ^6.2.1
   firebase_app_check: ^0.2.1+14
 
@@ -66,7 +69,7 @@ dependencies:
   photo_view: ^0.14.0
 
   # Navigation
-  go_router: ^13.2.1
+  go_router: ^13.0.0
 
   # Utils
   freezed_annotation: ^2.4.1
@@ -84,11 +87,11 @@ dependencies:
   firebase_analytics: ^10.8.9
   firebase_crashlytics: ^3.4.19
   share_plus: ^7.2.2
-  dart_openai: ^5.1.0
+  dart_openai: ^5.0.0
 
   # PDF
   pdf: ^3.10.7
-  firebase_storage: ^11.7.7
+  firebase_storage: ^11.5.6
 
 dev_dependencies:
   flutter_test:
@@ -99,9 +102,9 @@ dev_dependencies:
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^4.0.0
-  build_runner: ^2.4.8
-  freezed: ^2.4.7
+  flutter_lints: ^2.0.0
+  build_runner: ^2.4.7
+  freezed: ^2.4.5
   json_serializable: ^6.7.1
   riverpod_generator: ^2.3.11
   retrofit_generator: ^8.1.0
@@ -124,6 +127,9 @@ flutter:
   - assets/images/
   - assets/icons/
   - assets/animations/
+  - assets/models/mobilenet_v2.tflite
+  - assets/models/face_detection.tflite
+  - assets/models/mood_classifier.tflite
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 
