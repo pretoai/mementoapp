@@ -6,15 +6,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/photo_metadata.dart';
 import '../models/story_model.dart';
+import '../../core/services/local_storage_service.dart';
 
-final storyRepositoryProvider =
-    Provider<StoryRepository>((ref) => StoryRepository());
+final storyRepositoryProvider = Provider<StoryRepository>((ref) {
+  return StoryRepository(
+    firestore: FirebaseFirestore.instance,
+    localStorage: ref.watch(localStorageServiceProvider),
+  );
+});
 
 class StoryRepository {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore firestore;
+  final LocalStorageService localStorage;
   final FirebaseStorage _storage = FirebaseStorage.instance;
   static const _localStoragePrefix = 'story_batch_';
   static const _pendingUploadsKey = 'pending_story_uploads';
+
+  StoryRepository({
+    required this.firestore,
+    required this.localStorage,
+  });
 
   Future<List<String>> uploadPhotos(
     String userId,
@@ -50,7 +61,7 @@ class StoryRepository {
   }) async {
     final now = DateTime.now();
 
-    final docRef = _firestore.collection('stories').doc();
+    final docRef = firestore.collection('stories').doc();
     final story = Story(
       id: docRef.id,
       userId: userId,
@@ -71,11 +82,11 @@ class StoryRepository {
   }
 
   Future<void> deleteStory(String storyId) async {
-    await _firestore.collection('stories').doc(storyId).delete();
+    await firestore.collection('stories').doc(storyId).delete();
   }
 
   Stream<List<Story>> getUserStories(String userId) {
-    return _firestore
+    return firestore
         .collection('stories')
         .where('userId', isEqualTo: userId)
         .orderBy('createdAt', descending: true)
@@ -85,48 +96,88 @@ class StoryRepository {
   }
 
   Future<Story?> getStory(String storyId) async {
-    final doc = await _firestore.collection('stories').doc(storyId).get();
+    final doc = await firestore.collection('stories').doc(storyId).get();
     if (!doc.exists) return null;
     return Story.fromFirestore(doc);
   }
 
   Future<void> updateStory(Story story) async {
-    await _firestore
+    await firestore
         .collection('stories')
         .doc(story.id)
         .update(story.toFirestore());
   }
 
-  Stream<Story> getStoryById(String storyId) {
-    return _firestore
-        .collection('stories')
-        .doc(storyId)
-        .snapshots()
-        .map((doc) => Story.fromFirestore(doc));
-  }
+  Stream<Story> getStoryById(String storyId) async* {
+    // First, try to get the local version
+    final localVersion = await getCurrentVersion(storyId);
+    if (localVersion != null) {
+      yield Story(
+        id: storyId,
+        userId: '', // Local stories don't need user ID
+        title: localVersion.title,
+        location: localVersion.location,
+        date: localVersion.date,
+        photoUrls: localVersion.localPhotoUrls,
+        narrative: localVersion.narrative,
+        tags: localVersion.tags,
+        mood: localVersion.mood,
+        people: localVersion.people,
+        likes: const [],
+        viewCount: 0,
+        createdAt: localVersion.createdAt,
+        updatedAt: localVersion.createdAt,
+      );
+    }
 
-  Future<void> toggleLike(String storyId, String userId) async {
-    final storyRef = _firestore.collection('stories').doc(storyId);
-
-    await _firestore.runTransaction((transaction) async {
-      final storyDoc = await transaction.get(storyRef);
-      final story = Story.fromFirestore(storyDoc);
-
-      final likes = List<String>.from(story.likes);
-      if (likes.contains(userId)) {
-        likes.remove(userId);
-      } else {
-        likes.add(userId);
+    // Then, listen to Firestore updates if it's a remote story
+    final isSynced = localVersion?.isSynced ?? true;
+    if (!isSynced) {
+      await for (final doc
+          in firestore.collection('stories').doc(storyId).snapshots()) {
+        if (!doc.exists) continue;
+        final data = doc.data()!;
+        yield Story(
+          id: doc.id,
+          userId: data['userId'] ?? '',
+          title: data['title'] ?? '',
+          location: data['location'] ?? '',
+          date:
+              DateTime.parse(data['date'] ?? DateTime.now().toIso8601String()),
+          photoUrls: List<String>.from(data['photoUrls'] ?? []),
+          narrative: data['narrative'] ?? '',
+          tags: List<String>.from(data['tags'] ?? []),
+          mood: data['mood'] ?? '',
+          people: List<String>.from(data['people'] ?? []),
+          likes: List<String>.from(data['likes'] ?? []),
+          viewCount: data['viewCount'] ?? 0,
+          createdAt: DateTime.parse(
+              data['createdAt'] ?? DateTime.now().toIso8601String()),
+          updatedAt: DateTime.parse(
+              data['updatedAt'] ?? DateTime.now().toIso8601String()),
+        );
       }
-
-      transaction.update(storyRef, {'likes': likes});
-    });
+    }
   }
 
   Future<void> incrementViewCount(String storyId) async {
-    final storyRef = _firestore.collection('stories').doc(storyId);
-    await storyRef.update({
+    await firestore.collection('stories').doc(storyId).update({
       'viewCount': FieldValue.increment(1),
+    });
+  }
+
+  Future<void> toggleLike(String storyId, String userId) async {
+    final doc = await firestore.collection('stories').doc(storyId).get();
+    final likes = List<String>.from(doc.data()?['likes'] ?? []);
+
+    if (likes.contains(userId)) {
+      likes.remove(userId);
+    } else {
+      likes.add(userId);
+    }
+
+    await firestore.collection('stories').doc(storyId).update({
+      'likes': likes,
     });
   }
 
@@ -136,7 +187,7 @@ class StoryRepository {
     required List<PhotoMetadata> photos,
   }) async {
     final batch = StoryBatch(
-      batchId: _firestore.collection('stories').doc().id,
+      batchId: firestore.collection('stories').doc().id,
       photos: photos,
       createdAt: DateTime.now(),
       userId: userId,
@@ -150,11 +201,28 @@ class StoryRepository {
 
   // Save story batch locally
   Future<void> _saveLocally(StoryBatch batch) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      '$_localStoragePrefix${batch.batchId}',
-      json.encode(batch.toJson()),
+    final story = Story(
+      id: batch.batchId,
+      userId: batch.userId,
+      title: batch.generatedStory ?? 'New Story',
+      location: batch.photos
+              .firstWhere((p) => p.location != null,
+                  orElse: () => batch.photos.first)
+              .location ??
+          'Unknown Location',
+      date: batch.createdAt,
+      narrative: batch.generatedStory ?? '',
+      tags: batch.photos.expand((p) => p.detectedObjects).toSet().toList(),
+      mood: batch.photos.map((p) => p.dominantMood).toSet().toList().join(', '),
+      people: batch.photos.expand((p) => p.people).toSet().toList(),
+      likes: const [],
+      viewCount: 0,
+      createdAt: batch.createdAt,
+      updatedAt: batch.createdAt,
+      photoUrls: batch.photos.map((p) => p.photoId).toList(),
     );
+
+    await localStorage.saveStory(story, story.photoUrls);
   }
 
   // Add to pending uploads queue
@@ -184,7 +252,7 @@ class StoryRepository {
 
   // Upload to Firestore
   Future<void> _uploadToFirestore(StoryBatch batch) async {
-    await _firestore
+    await firestore
         .collection('stories')
         .doc(batch.batchId)
         .set(batch.toJson());
@@ -232,7 +300,7 @@ class StoryRepository {
 
   // Get processed story batches as stories
   Stream<List<Story>> getProcessedStoryBatches(String userId) {
-    return _firestore
+    return firestore
         .collection('stories')
         .where('userId', isEqualTo: userId)
         .where('isProcessed', isEqualTo: true)
@@ -268,7 +336,7 @@ class StoryRepository {
   // Delete a story batch
   Future<void> deleteStoryBatch(String batchId) async {
     // Delete from Firestore
-    await _firestore.collection('stories').doc(batchId).delete();
+    await firestore.collection('stories').doc(batchId).delete();
 
     // Delete from local storage
     final prefs = await SharedPreferences.getInstance();
@@ -292,5 +360,37 @@ class StoryRepository {
 
     await _saveLocally(updatedBatch);
     await _addToPendingUploads(batchId);
+  }
+
+  Future<void> saveLocalStory(Story story, List<String> localPhotoUrls) async {
+    await localStorage.saveStory(story, localPhotoUrls);
+  }
+
+  Future<void> syncStoryToFirestore(String storyId) async {
+    final version = await localStorage.getCurrentVersion(storyId);
+    if (version == null) return;
+
+    // Only sync text content to Firestore
+    await firestore.collection('stories').doc(storyId).set({
+      'title': version.title,
+      'location': version.location,
+      'date': version.date.toIso8601String(),
+      'people': version.people,
+      'narrative': version.narrative,
+      'tags': version.tags,
+      'mood': version.mood,
+      'createdAt': version.createdAt.toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
+
+    await localStorage.markVersionAsSynced(version.id);
+  }
+
+  Future<List<StoryVersion>> getStoryVersions(String storyId) async {
+    return localStorage.getStoryVersions(storyId);
+  }
+
+  Future<StoryVersion?> getCurrentVersion(String storyId) async {
+    return localStorage.getCurrentVersion(storyId);
   }
 }

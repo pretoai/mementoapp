@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 import 'package:ffmpeg_kit_flutter/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter/return_code.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../data/models/story_model.dart';
 import '../../../data/repositories/story_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../core/services/local_image_processor.dart';
 import '../../../core/services/ai_service.dart';
+import '../../widgets/video_generation_overlay.dart';
 
 class StoryViewScreen extends ConsumerStatefulWidget {
   final String storyId;
@@ -28,6 +30,9 @@ class StoryViewScreen extends ConsumerStatefulWidget {
 class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
   bool _isLiked = false;
   bool _isLoading = false;
+  bool _isGeneratingVideo = false;
+  double _videoProgress = 0.0;
+  String _videoStatus = '';
   VideoPlayerController? _videoController;
 
   @override
@@ -73,7 +78,11 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
 
   Future<void> _generateVideo(
       Story story, List<PhotoSequenceItem> sequence) async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isGeneratingVideo = true;
+      _videoProgress = 0.0;
+      _videoStatus = 'Preparing video generation...';
+    });
 
     try {
       final tempDir = await getTemporaryDirectory();
@@ -82,8 +91,18 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
       // Create FFmpeg command for video generation
       String command = '-y '; // Overwrite output file if exists
 
+      // Calculate total duration for progress tracking
+      final totalDuration = sequence.fold<double>(
+        0,
+        (sum, item) => sum + item.duration,
+      );
+
       // Add each photo with its duration and transition
       for (var i = 0; i < sequence.length; i++) {
+        setState(() {
+          _videoStatus = 'Processing photo ${i + 1} of ${sequence.length}';
+        });
+
         final item = sequence[i];
         final photo = story.photoUrls[item.index];
 
@@ -119,16 +138,45 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
       // Set output parameters
       command += '-c:v libx264 -pix_fmt yuv420p -r 30 "$outputPath"';
 
-      // Execute FFmpeg command
-      await FFmpegKit.execute(command);
+      setState(() {
+        _videoStatus = 'Generating video...';
+      });
 
-      // Update the story with the video path
+      // Execute FFmpeg command with progress tracking
+      await FFmpegKit.executeAsync(
+        command,
+        (session) async {
+          final returnCode = await session.getReturnCode();
+          if (ReturnCode.isSuccess(returnCode)) {
+            if (mounted) {
+              setState(() {
+                _videoStatus = 'Finalizing video...';
+                _videoProgress = 1.0;
+              });
+            }
+          } else {
+            throw Exception('FFmpeg process exited with code: $returnCode');
+          }
+        },
+        (log) => print(log.getMessage()),
+        (statistics) {
+          if (mounted) {
+            final time = statistics.getTime() / 1000.0; // Convert to seconds
+            setState(() {
+              _videoProgress = (time / totalDuration).clamp(0.0, 1.0);
+            });
+          }
+        },
+      );
+
+      // Initialize video player
       if (mounted) {
         setState(() {
           _videoController = VideoPlayerController.file(File(outputPath))
             ..initialize().then((_) {
-              setState(() {});
-              _videoController?.play();
+              setState(() {
+                _videoController?.play();
+              });
             });
         });
       }
@@ -140,7 +188,11 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isGeneratingVideo = false;
+          _videoProgress = 0.0;
+          _videoStatus = '';
+        });
       }
     }
   }
@@ -157,55 +209,39 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          if (widget.localStory != null)
-            Container(
-              margin: const EdgeInsets.all(8.0),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.refresh),
-                color: Colors.black87,
-                tooltip: 'Regenerate Story',
-                onPressed: () => _regenerateStory(story),
-              ),
-            ),
-          if (story.userId == userId && widget.localStory == null)
-            IconButton(
-              icon: const Icon(Icons.edit),
-              onPressed: () => _editStory(story),
+      body: Stack(
+        children: [
+          _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : widget.localStory != null
+                  ? _buildStoryView(widget.localStory!, userId)
+                  : StreamBuilder<Story>(
+                      stream: ref
+                          .watch(storyRepositoryProvider)
+                          .getStoryById(widget.storyId),
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: Text('Error: ${snapshot.error}'),
+                          );
+                        }
+
+                        if (!snapshot.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+
+                        return _buildStoryView(snapshot.data!, userId);
+                      },
+                    ),
+          if (_isGeneratingVideo)
+            VideoGenerationOverlay(
+              progress: _videoProgress,
+              status: _videoStatus,
             ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : widget.localStory != null
-              ? _buildStoryView(widget.localStory!, userId)
-              : StreamBuilder<Story>(
-                  stream: ref
-                      .watch(storyRepositoryProvider)
-                      .getStoryById(widget.storyId),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Text('Error: ${snapshot.error}'),
-                      );
-                    }
-
-                    if (!snapshot.hasData) {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
-                    }
-
-                    return _buildStoryView(snapshot.data!, userId);
-                  },
-                ),
     );
   }
 
@@ -217,16 +253,113 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         SliverAppBar(
           expandedHeight: 300,
           pinned: true,
+          backgroundColor: Colors.black.withOpacity(0.5),
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            color: Colors.white,
+            onPressed: () => context.pop(),
+          ),
+          actions: [
+            if (widget.localStory != null) ...[
+              Container(
+                margin: const EdgeInsets.all(8.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.refresh),
+                  color: Colors.black87,
+                  tooltip: 'Regenerate Story',
+                  onPressed: () => _regenerateStory(story),
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.all(8.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.movie_creation),
+                  color: Colors.black87,
+                  tooltip: 'Generate Video',
+                  onPressed: () => _generateVideo(story, [
+                    for (int i = 0; i < story.photoUrls.length; i++)
+                      PhotoSequenceItem(
+                        index: i,
+                        duration: 3.0, // 3 seconds per photo
+                        narrativeSegment: story.narrative,
+                        transition: 'fade',
+                      ),
+                  ]),
+                ),
+              ),
+            ],
+            if (story.userId == userId && widget.localStory == null)
+              Container(
+                margin: const EdgeInsets.all(8.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.edit),
+                  color: Colors.black87,
+                  onPressed: () => _editStory(story),
+                ),
+              ),
+          ],
           flexibleSpace: FlexibleSpaceBar(
-            background: widget.localStory != null
-                ? Image.file(
-                    File(story.photoUrls.first),
-                    fit: BoxFit.cover,
-                  )
-                : Image.network(
-                    story.photoUrls.first,
-                    fit: BoxFit.cover,
+            background: Stack(
+              fit: StackFit.expand,
+              children: [
+                widget.localStory != null
+                    ? Image.file(
+                        File(story.photoUrls.first),
+                        fit: BoxFit.cover,
+                      )
+                    : Image.network(
+                        story.photoUrls.first,
+                        fit: BoxFit.cover,
+                      ),
+                // Add a gradient overlay to ensure buttons are visible
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [
+                        Colors.black.withOpacity(0.7),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
+                ),
+              ],
+            ),
           ),
         ),
         if (_videoController != null && _videoController!.value.isInitialized)
@@ -371,8 +504,20 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         updatedAt: DateTime.now(),
       );
 
+      // Save the regenerated story locally
+      await ref.read(storyRepositoryProvider).saveLocalStory(
+            regeneratedStory,
+            story.photoUrls,
+          );
+
       // Generate video with the photo sequence
       await _generateVideo(regeneratedStory, response.photoSequence);
+
+      // Sync text content to Firestore if user is logged in
+      final userId = ref.read(userRepositoryProvider).currentUser?.uid;
+      if (userId != null) {
+        await ref.read(storyRepositoryProvider).syncStoryToFirestore(story.id);
+      }
 
       if (mounted) {
         context.go('/story/${regeneratedStory.id}', extra: regeneratedStory);

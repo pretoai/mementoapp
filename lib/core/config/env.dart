@@ -2,7 +2,7 @@ class Env {
   static const String deepseekApiKey = String.fromEnvironment(
     'DEEPSEEK_API_KEY',
     defaultValue:
-        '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',
+        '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',
   );
 
   static bool get hasDeepseekApiKey => deepseekApiKey.isNotEmpty;
