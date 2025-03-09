@@ -77,7 +77,12 @@ class StoryRepository {
       people: people,
     );
 
-    await docRef.set(story.toFirestore());
+    final storyData = {
+      ...story.toFirestore(),
+      'isProcessed': true,
+    };
+
+    await docRef.set(storyData);
     return story;
   }
 
@@ -89,6 +94,7 @@ class StoryRepository {
     return firestore
         .collection('stories')
         .where('userId', isEqualTo: userId)
+        .where('isProcessed', isEqualTo: true)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) =>

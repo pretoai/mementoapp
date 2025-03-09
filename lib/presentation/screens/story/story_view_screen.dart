@@ -335,6 +335,26 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                   ],
                 ),
                 child: IconButton(
+                  icon: const Icon(Icons.save),
+                  color: Colors.black87,
+                  tooltip: 'Save Story',
+                  onPressed: () => _saveStory(story),
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.all(8.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: IconButton(
                   icon: const Icon(Icons.refresh),
                   color: Colors.black87,
                   tooltip: 'Regenerate Story',
@@ -702,6 +722,75 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to regenerate story: ${e.toString()}'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Dismiss',
+              onPressed: () {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              },
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _saveStory(Story story) async {
+    final userId = ref.read(userRepositoryProvider).currentUser?.uid;
+    if (userId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please sign in to save your story'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      // Upload photos to Firebase Storage
+      final photoUrls = await ref.read(storyRepositoryProvider).uploadPhotos(
+            userId,
+            story.id,
+            story.photoUrls,
+          );
+
+      // Create story in Firestore
+      final cloudStory = await ref.read(storyRepositoryProvider).createStory(
+            userId: userId,
+            title: story.title,
+            location: story.location,
+            date: story.date,
+            photoUrls: photoUrls,
+            narrative: story.narrative,
+            tags: story.tags,
+            mood: story.mood,
+            people: story.people,
+          );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Story saved successfully'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        // Navigate to the saved story
+        context.go('/story/${cloudStory.id}');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save story: ${e.toString()}'),
             duration: const Duration(seconds: 5),
             action: SnackBarAction(
               label: 'Dismiss',
