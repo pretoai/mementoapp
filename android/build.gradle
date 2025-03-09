@@ -1,12 +1,12 @@
 buildscript {
-    ext.kotlin_version = '1.7.10'
+    ext.kotlin_version = '1.9.0'
     repositories {
         google()
         mavenCentral()
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:7.2.0'
+        classpath 'com.android.tools.build:gradle:8.1.0'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
         classpath 'com.google.gms:google-services:4.4.1'  // Google Services plugin
     }
@@ -16,13 +16,31 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url "https://dl.bintray.com/transistorsoft/maven"
+        }
+        maven {
+            url "https://jitpack.io"
+        }
     }
 }
+
+// Enable parallel execution
+gradle.startParameter.setParallelProjectExecutionEnabled(true)
+
+// Enable configuration on demand
+gradle.startParameter.setConfigureOnDemand(true)
 
 rootProject.buildDir = "../build"
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+    
+    // Enable incremental compilation for all subprojects
+    tasks.withType(JavaCompile) {
+        options.incremental = true
+    }
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
 }

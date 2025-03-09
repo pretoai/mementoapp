@@ -39,6 +39,10 @@ android {
         jvmTarget = '17'
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
     }
@@ -56,6 +60,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Disable splits and optimizations for faster development builds
+            minifyEnabled false
+            shrinkResources false
+            splits.abi.enable = false
+            splits.density.enable = false
+            crunchPngs false // Disable PNG crunching
+        }
+        
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
@@ -63,18 +76,20 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            
+            // Enable splits only for release builds
+            splits {
+                abi {
+                    enable true
+                    reset()
+                    include "armeabi-v7a", "arm64-v8a", "x86_64"
+                    universalApk false
+                }
+            }
         }
     }
 
-    splits {
-        abi {
-            enable true
-            reset()
-            include "armeabi-v7a", "arm64-v8a", "x86_64"
-            universalApk false
-        }
-    }
-
+    // Enable splits only for app bundles (release)
     bundle {
         language {
             enableSplit = true
@@ -102,6 +117,11 @@ android {
         noCompress "tflite"
         ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
+
+    // Enable configuration caching
+    configurations.all {
+        resolutionStrategy.cacheChangingModulesFor 0, 'seconds'
+    }
 }
 
 dependencies {
@@ -112,6 +132,16 @@ dependencies {
     implementation 'com.google.firebase:firebase-appcheck-playintegrity'
     implementation 'com.google.firebase:firebase-appcheck'
     implementation 'com.google.android.play:core:1.10.3'
+    implementation 'androidx.work:work-runtime:2.7.1'
+}
+
+configurations.all {
+    resolutionStrategy {
+        force "org.jetbrains.kotlin:kotlin-stdlib:${rootProject.ext.kotlin_version}"
+        force "org.jetbrains.kotlin:kotlin-stdlib-common:${rootProject.ext.kotlin_version}"
+        force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:${rootProject.ext.kotlin_version}"
+        force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:${rootProject.ext.kotlin_version}"
+    }
 }
 
 flutter {
