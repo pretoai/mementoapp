@@ -96,6 +96,9 @@ dependencies:
   # Video
   video_player: ^2.8.2
 
+  # Text-to-Speech
+  flutter_tts: ^3.8.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

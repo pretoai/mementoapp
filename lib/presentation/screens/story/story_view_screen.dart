@@ -6,11 +6,13 @@ import 'package:video_player/video_player.dart';
 import 'package:ffmpeg_kit_flutter/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter/return_code.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../data/models/story_model.dart';
 import '../../../data/repositories/story_repository.dart';
 import '../../../data/repositories/user_repository.dart';
 import '../../../core/services/local_image_processor.dart';
 import '../../../core/services/ai_service.dart';
+import '../../../core/services/text_to_speech_service.dart';
 import '../../widgets/video_generation_overlay.dart';
 
 class StoryViewScreen extends ConsumerStatefulWidget {
@@ -87,56 +89,80 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
     try {
       final tempDir = await getTemporaryDirectory();
       final outputPath = '${tempDir.path}/story_video.mp4';
+      final audioPath = '${tempDir.path}/narration.mp3';
+
+      // Generate audio narration
+      setState(() {
+        _videoStatus = 'Generating audio narration...';
+      });
+
+      try {
+        await ref.read(textToSpeechServiceProvider).generateSpeech(
+              text: story.narrative,
+              outputPath: audioPath,
+            );
+        print('Audio narration generated successfully');
+      } catch (e) {
+        print('Failed to generate audio narration: $e');
+        // Continue without audio if text-to-speech fails
+      }
 
       // Create FFmpeg command for video generation
       String command = '-y '; // Overwrite output file if exists
 
+      // Add input files
+      for (var i = 0; i < sequence.length; i++) {
+        final photo = story.photoUrls[sequence[i].index];
+        command += '-loop 1 -t ${sequence[i].duration} -i "$photo" ';
+      }
+
+      // Add audio input if available
+      if (await File(audioPath).exists()) {
+        command += '-i "$audioPath" ';
+      }
+
       // Calculate total duration for progress tracking
-      final totalDuration = sequence.fold<double>(
-        0,
-        (sum, item) => sum + item.duration,
-      );
+      final totalDuration =
+          sequence.fold<double>(0, (sum, item) => sum + item.duration);
 
-      // Add each photo with its duration and transition
-      for (var i = 0; i < sequence.length; i++) {
-        setState(() {
-          _videoStatus = 'Processing photo ${i + 1} of ${sequence.length}';
-        });
-
-        final item = sequence[i];
-        final photo = story.photoUrls[item.index];
-
-        // Add input photo
-        command += '-loop 1 -t ${item.duration} -i "$photo" ';
-
-        // Add transition if not the last photo
-        if (i < sequence.length - 1 && item.transition != 'none') {
-          command += '-t ${item.duration} ';
-        }
-      }
-
-      // Add filter complex for transitions and scaling
+      // Build filter complex
       command += '-filter_complex "';
+
+      // Scale and pad each input
       for (var i = 0; i < sequence.length; i++) {
-        // Scale input to 1280x720 and pad with white background
         command +=
-            '[$i:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:white[v$i];';
-
-        if (i < sequence.length - 1) {
-          final item = sequence[i];
-          if (item.transition == 'fade') {
-            command +=
-                '[v$i][v${i + 1}]xfade=transition=fade:duration=1:offset=${item.duration}[v${i + 1}tmp];';
-          } else if (item.transition == 'dissolve') {
-            command +=
-                '[v$i][v${i + 1}]xfade=transition=dissolve:duration=1:offset=${item.duration}[v${i + 1}tmp];';
-          }
-        }
+            '[$i:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:white,setpts=PTS-STARTPTS[v$i];';
       }
-      command += '" ';
 
-      // Set output parameters
-      command += '-c:v libx264 -pix_fmt yuv420p -r 30 "$outputPath"';
+      // Chain the transitions
+      var lastOutput = 'v0';
+      for (var i = 0; i < sequence.length - 1; i++) {
+        final item = sequence[i];
+        final nextIndex = i + 1;
+        command +=
+            '[$lastOutput][v$nextIndex]overlay=shortest=1:x=0:y=0:enable=\'between(t,${item.duration},${item.duration + 1})\'[v${nextIndex}out];';
+        lastOutput = 'v${nextIndex}out';
+      }
+
+      // Remove trailing semicolon and close filter complex
+      command = command.substring(0, command.length - 1) + '" ';
+
+      // Add output mapping and encoding parameters
+      command += '-map "[$lastOutput]" ';
+
+      // Add audio mapping if available
+      if (await File(audioPath).exists()) {
+        command += '-map ${sequence.length}:a ';
+      }
+
+      command += '-c:v mpeg4 -b:v 2M ';
+
+      // Add audio codec if available
+      if (await File(audioPath).exists()) {
+        command += '-c:a aac -b:a 192k ';
+      }
+
+      command += '"$outputPath"';
 
       setState(() {
         _videoStatus = 'Generating video...';
@@ -153,12 +179,39 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
                 _videoStatus = 'Finalizing video...';
                 _videoProgress = 1.0;
               });
+
+              // Initialize video player with a slight delay to ensure file is ready
+              await Future.delayed(const Duration(milliseconds: 500));
+              if (mounted) {
+                setState(() {
+                  _videoController =
+                      VideoPlayerController.file(File(outputPath))
+                        ..initialize().then((_) {
+                          if (mounted) {
+                            setState(() {
+                              _videoController?.play();
+                            });
+                          }
+                        });
+                });
+              }
             }
           } else {
-            throw Exception('FFmpeg process exited with code: $returnCode');
+            final logs = await session.getLogs();
+            final errorMessage = logs
+                .map((log) => log.getMessage())
+                .where((message) => message != null)
+                .join('\n');
+            print('FFmpeg error logs: $errorMessage');
+            throw Exception('Failed to generate video. Error: $errorMessage');
           }
         },
-        (log) => print(log.getMessage()),
+        (log) {
+          final message = log.getMessage();
+          if (message != null) {
+            print('FFmpeg: $message');
+          }
+        },
         (statistics) {
           if (mounted) {
             final time = statistics.getTime() / 1000.0; // Convert to seconds
@@ -169,21 +222,21 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         },
       );
 
-      // Initialize video player
-      if (mounted) {
-        setState(() {
-          _videoController = VideoPlayerController.file(File(outputPath))
-            ..initialize().then((_) {
-              setState(() {
-                _videoController?.play();
-              });
-            });
-        });
+      // Clean up audio file
+      try {
+        if (await File(audioPath).exists()) {
+          await File(audioPath).delete();
+        }
+      } catch (e) {
+        print('Failed to delete audio file: $e');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate video: $e')),
+          SnackBar(
+            content: Text('Failed to generate video: $e'),
+            duration: const Duration(seconds: 5),
+          ),
         );
       }
     } finally {
@@ -258,7 +311,13 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             color: Colors.white,
-            onPressed: () => context.pop(),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/home');
+              }
+            },
           ),
           actions: [
             if (widget.localStory != null) ...[
@@ -364,9 +423,110 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         ),
         if (_videoController != null && _videoController!.value.isInitialized)
           SliverToBoxAdapter(
-            child: AspectRatio(
-              aspectRatio: _videoController!.value.aspectRatio,
-              child: VideoPlayer(_videoController!),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 32),
+                  Row(
+                    children: [
+                      const Text(
+                        'Story Video',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        icon: Icon(
+                          _videoController!.value.isPlaying
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _videoController!.value.isPlaying
+                                ? _videoController!.pause()
+                                : _videoController!.play();
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () async {
+                      final videoFile = File(_videoController!.dataSource);
+                      final uri = Uri.file(videoFile.path);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri);
+                      } else {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('No video player app found'),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.1),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: AspectRatio(
+                              aspectRatio: _videoController!.value.aspectRatio,
+                              child: VideoPlayer(_videoController!),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.play_circle_outline,
+                                  color: Colors.white,
+                                  size: 24,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Open in Video Player',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         SliverToBoxAdapter(
@@ -504,22 +664,37 @@ class _StoryViewScreenState extends ConsumerState<StoryViewScreen> {
         updatedAt: DateTime.now(),
       );
 
-      // Save the regenerated story locally
-      await ref.read(storyRepositoryProvider).saveLocalStory(
-            regeneratedStory,
-            story.photoUrls,
-          );
+      // First save the story locally
+      try {
+        await ref.read(storyRepositoryProvider).saveLocalStory(
+              regeneratedStory,
+              story.photoUrls,
+            );
+        print('Story saved locally successfully');
+      } catch (e) {
+        print('Error saving story locally: $e');
+        throw Exception('Failed to save story locally: $e');
+      }
+
+      // Then sync to Firestore if user is logged in
+      final userId = ref.read(userRepositoryProvider).currentUser?.uid;
+      if (userId != null) {
+        try {
+          await ref
+              .read(storyRepositoryProvider)
+              .syncStoryToFirestore(regeneratedStory.id);
+          print('Story synced to Firestore successfully');
+        } catch (e) {
+          print('Error syncing to Firestore: $e');
+          // Don't throw here, as local save was successful
+        }
+      }
 
       // Generate video with the photo sequence
       await _generateVideo(regeneratedStory, response.photoSequence);
 
-      // Sync text content to Firestore if user is logged in
-      final userId = ref.read(userRepositoryProvider).currentUser?.uid;
-      if (userId != null) {
-        await ref.read(storyRepositoryProvider).syncStoryToFirestore(story.id);
-      }
-
       if (mounted) {
+        // Navigate to the new story view
         context.go('/story/${regeneratedStory.id}', extra: regeneratedStory);
       }
     } catch (e) {

@@ -367,23 +367,35 @@ class StoryRepository {
   }
 
   Future<void> syncStoryToFirestore(String storyId) async {
-    final version = await localStorage.getCurrentVersion(storyId);
-    if (version == null) return;
+    try {
+      print('Starting Firestore sync for story: $storyId');
+      final version = await localStorage.getCurrentVersion(storyId);
+      if (version == null) {
+        print('No local version found for story: $storyId');
+        return;
+      }
 
-    // Only sync text content to Firestore
-    await firestore.collection('stories').doc(storyId).set({
-      'title': version.title,
-      'location': version.location,
-      'date': version.date.toIso8601String(),
-      'people': version.people,
-      'narrative': version.narrative,
-      'tags': version.tags,
-      'mood': version.mood,
-      'createdAt': version.createdAt.toIso8601String(),
-      'updatedAt': DateTime.now().toIso8601String(),
-    }, SetOptions(merge: true));
+      print('Found local version, syncing to Firestore...');
+      // Only sync text content to Firestore
+      await firestore.collection('stories').doc(storyId).set({
+        'title': version.title,
+        'location': version.location,
+        'date': version.date.toIso8601String(),
+        'people': version.people,
+        'narrative': version.narrative,
+        'tags': version.tags,
+        'mood': version.mood,
+        'createdAt': version.createdAt.toIso8601String(),
+        'updatedAt': DateTime.now().toIso8601String(),
+      }, SetOptions(merge: true));
+      print('Story content synced to Firestore');
 
-    await localStorage.markVersionAsSynced(version.id);
+      await localStorage.markVersionAsSynced(version.id);
+      print('Local version marked as synced');
+    } catch (e) {
+      print('Error syncing story to Firestore: $e');
+      throw Exception('Failed to sync story to Firestore: $e');
+    }
   }
 
   Future<List<StoryVersion>> getStoryVersions(String storyId) async {

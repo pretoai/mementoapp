@@ -126,44 +126,56 @@ class LocalStorageService {
 
   Future<void> saveStory(Story story, List<String> localPhotoUrls) async {
     final db = await database;
-    await db.transaction((txn) async {
-      // Insert or update story
-      await txn.insert(
-        'stories',
-        {
-          'id': story.id,
-          'user_id': story.userId,
-          'created_at': story.createdAt.toIso8601String(),
-          'updated_at': story.updatedAt.toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+    try {
+      await db.transaction((txn) async {
+        print('Starting story save transaction');
 
-      // Create new version
-      final versionId = await txn.insert(
-        'story_versions',
-        {
-          'story_id': story.id,
-          'title': story.title,
-          'location': story.location,
-          'date': story.date.toIso8601String(),
-          'people': story.people.join('|'),
-          'narrative': story.narrative,
-          'tags': story.tags.join('|'),
-          'mood': story.mood,
-          'created_at': DateTime.now().toIso8601String(),
-          'local_photo_urls': localPhotoUrls.join('|'),
-        },
-      );
+        // Insert or update story
+        await txn.insert(
+          'stories',
+          {
+            'id': story.id,
+            'user_id': story.userId,
+            'created_at': story.createdAt.toIso8601String(),
+            'updated_at': story.updatedAt.toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        print('Story base info saved');
 
-      // Update story with current version
-      await txn.update(
-        'stories',
-        {'current_version_id': versionId},
-        where: 'id = ?',
-        whereArgs: [story.id],
-      );
-    });
+        // Create new version
+        final versionId = await txn.insert(
+          'story_versions',
+          {
+            'story_id': story.id,
+            'title': story.title,
+            'location': story.location,
+            'date': story.date.toIso8601String(),
+            'people': story.people.join('|'),
+            'narrative': story.narrative,
+            'tags': story.tags.join('|'),
+            'mood': story.mood,
+            'created_at': DateTime.now().toIso8601String(),
+            'local_photo_urls': localPhotoUrls.join('|'),
+            'is_synced': 0, // Mark as not synced initially
+          },
+        );
+        print('Story version created with ID: $versionId');
+
+        // Update story with current version
+        await txn.update(
+          'stories',
+          {'current_version_id': versionId},
+          where: 'id = ?',
+          whereArgs: [story.id],
+        );
+        print('Story updated with current version');
+      });
+      print('Story save transaction completed successfully');
+    } catch (e) {
+      print('Error in saveStory: $e');
+      throw Exception('Failed to save story locally: $e');
+    }
   }
 
   Future<List<StoryVersion>> getStoryVersions(String storyId) async {
